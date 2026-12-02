@@ -1,4 +1,4 @@
-import React from 'react';
+
 
 // Affichage des 3 indicateurs clés (KPI)
 export default function KpiCards({ stats }) {
