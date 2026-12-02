@@ -4,7 +4,7 @@ import { useState } from 'react';
 export default function AdminDashboard() {
   const [pipelineEnCours, setPipelineEnCours] = useState(false);
   const [dernierLancement, setDernierLancement] = useState('2026-11-21 16:30');
-  const [statut, setStatut] = useState('Connecté (MongoDB OK)');
+  const [statut] = useState('Connecté (MongoDB OK)');
 
   const lancerPipeline = () => {
     setPipelineEnCours(true);
