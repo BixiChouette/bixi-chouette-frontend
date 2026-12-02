@@ -8,6 +8,7 @@ on:
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
+
     steps:
       - uses: actions/checkout@v5
 
@@ -15,6 +16,7 @@ jobs:
         uses: actions/setup-node@v5
         with:
           node-version: 22
+          cahce: npm
 
       - name: Installer les dependances
         run: npm ci
@@ -25,10 +27,11 @@ jobs:
       - name: Lancer les tests avec jest
         run: npm run test
 
-      - uses: actions/upload-artifact@v4
+      - name: Publier le rapport de tests
+        uses: actions/upload-artifact@v4
         with:
-          name: test_coverage
-          path: coverage/lcov-report/index.html
+          name: Rapport_Tests
+          path: coverage
 
       - name: Construire un build
         run: npm run build
