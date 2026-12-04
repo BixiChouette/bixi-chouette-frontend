@@ -1,12 +1,20 @@
+// Affichage des 3 indicateurs cles (KPI) depuis l'API Gold
+export default function KpiCards({ stats, chargement }) {
+  const totalFormate = chargement
+    ? 'Chargement...'
+    : stats && stats.totalTrajets !== undefined
+      ? Number(stats.totalTrajets).toLocaleString('fr-CA')
+      : '—';
 
+  const dureeFormatee = chargement
+    ? 'Chargement...'
+    : stats && stats.dureeMoyenneMinutes !== null && stats.dureeMoyenneMinutes !== undefined
+      ? `${stats.dureeMoyenneMinutes} min`
+      : 'Non disponible';
 
-// Affichage des 3 indicateurs clés (KPI)
-export default function KpiCards({ stats }) {
-  const defaultStats = {
-    totalTrajets: stats?.totalTrajets || '100 000+',
-    dureeMoyenne: stats?.dureeMoyenne || '14.2 min',
-    topArrondissement: stats?.topArrondissement || 'Ville-Marie',
-  };
+  const secteurFormate = chargement
+    ? 'Chargement...'
+    : stats?.topArrondissement || 'Non disponible';
 
   return (
     <div className="kpi-container">
@@ -14,7 +22,7 @@ export default function KpiCards({ stats }) {
         <span className="kpi-icon">🚲</span>
         <div className="kpi-info">
           <p className="kpi-title">Total des trajets</p>
-          <h3 className="kpi-value">{defaultStats.totalTrajets}</h3>
+          <h3 className="kpi-value">{totalFormate}</h3>
         </div>
       </div>
 
@@ -22,7 +30,7 @@ export default function KpiCards({ stats }) {
         <span className="kpi-icon">⏱️</span>
         <div className="kpi-info">
           <p className="kpi-title">Durée moyenne</p>
-          <h3 className="kpi-value">{defaultStats.dureeMoyenne}</h3>
+          <h3 className="kpi-value">{dureeFormatee}</h3>
         </div>
       </div>
 
@@ -30,7 +38,7 @@ export default function KpiCards({ stats }) {
         <span className="kpi-icon">📍</span>
         <div className="kpi-info">
           <p className="kpi-title">Secteur le plus actif</p>
-          <h3 className="kpi-value">{defaultStats.topArrondissement}</h3>
+          <h3 className="kpi-value">{secteurFormate}</h3>
         </div>
       </div>
     </div>
