@@ -15,19 +15,22 @@ export default function AdminDashboard({ onJetonExpire, nbGraphiquesGold = 0 }) 
   const [historiqueLatence, setHistoriqueLatence] = useState([]);
   const [historiqueRuns, setHistoriqueRuns] = useState([]);
 
+  const appliquerReponseSante = useCallback((donnees) => {
+    setSante(donnees);
+    const latence = donnees?.database?.latencyMs;
+    if (latence !== null && latence !== undefined) {
+      const heure = new Date().toLocaleTimeString('fr-CA');
+      setHistoriqueLatence((prev) => [...prev.slice(-7), { heure, latence }]);
+    }
+  }, []);
+
   const chargerSante = useCallback(async () => {
     setChargementSante(true);
     setErreurAdmin('');
 
     try {
       const donnees = await requeteApi('/admin/health', {}, onJetonExpire);
-      setSante(donnees);
-
-      const latence = donnees?.database?.latencyMs;
-      if (latence !== null && latence !== undefined) {
-        const heure = new Date().toLocaleTimeString('fr-CA');
-        setHistoriqueLatence((prev) => [...prev.slice(-7), { heure, latence }]);
-      }
+      appliquerReponseSante(donnees);
     } catch (err) {
       if (err.status === 404) {
         setErreurAdmin(
@@ -39,11 +42,40 @@ export default function AdminDashboard({ onJetonExpire, nbGraphiquesGold = 0 }) 
     } finally {
       setChargementSante(false);
     }
-  }, [onJetonExpire]);
+  }, [onJetonExpire, appliquerReponseSante]);
 
   useEffect(() => {
-    chargerSante();
-  }, [chargerSante]);
+    let annule = false;
+
+    async function chargerAuDemarrage() {
+      try {
+        const donnees = await requeteApi('/admin/health', {}, onJetonExpire);
+        if (!annule) {
+          appliquerReponseSante(donnees);
+        }
+      } catch (err) {
+        if (!annule) {
+          if (err.status === 404) {
+            setErreurAdmin(
+              "Les routes /admin ne sont pas encore disponibles sur ce serveur.",
+            );
+          } else {
+            setErreurAdmin(err.message || "Impossible de lire l'état du système.");
+          }
+        }
+      } finally {
+        if (!annule) {
+          setChargementSante(false);
+        }
+      }
+    }
+
+    chargerAuDemarrage();
+
+    return () => {
+      annule = true;
+    };
+  }, [onJetonExpire, appliquerReponseSante]);
 
   // Lance le pipeline Python cote serveur et mesure le temps de reponse
   const lancerPipeline = async () => {
