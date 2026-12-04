@@ -1,8 +1,8 @@
-// Adresse du serveur backend (on peut la changer dans .env avec VITE_API_URL)
+// Adresse du serveur backend
 export const URL_API = import.meta.env.VITE_API_URL || 'http://localhost:3000/api/v1';
 
-// Petite fonction simple pour parler au serveur et envoyer le jeton JWT automatiquement
-export async function requeteApi(chemin, options = {}, onJetonExpire = null) {
+// Envoie une requete au serveur avec le jeton JWT s'il existe
+export async function requeteApi(chemin, options = {}) {
   const token = localStorage.getItem('token');
 
   const entetes = {
@@ -19,19 +19,15 @@ export async function requeteApi(chemin, options = {}, onJetonExpire = null) {
     headers: entetes,
   });
 
-  // On lit le JSON si le serveur en renvoie un
   let donnees = null;
-  const typeContenu = reponse.headers.get('content-type') || '';
-  if (typeContenu.includes('application/json')) {
+  if ((reponse.headers.get('content-type') || '').includes('application/json')) {
     donnees = await reponse.json();
   }
 
-  // Si le jeton a expire ou est invalide (401), on deconnecte l'utilisateur
+  // Si le jeton a expire (401), on le supprime et on previent App
   if (reponse.status === 401 && chemin !== '/auth/login') {
     localStorage.removeItem('token');
-    if (onJetonExpire) {
-      onJetonExpire();
-    }
+    window.dispatchEvent(new Event('jeton-expire'));
     throw new Error('Votre session a expiré. Veuillez vous reconnecter.');
   }
 

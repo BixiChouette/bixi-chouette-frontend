@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import KpiCards from './components/KpiCards';
 import AdminDashboard from './components/AdminDashboard';
 import LogIn from './components/LogIn';
@@ -14,7 +14,7 @@ function App() {
     Boolean(localStorage.getItem('token')),
   );
 
-  // Etats des filtres du tableau de bord utilisateur
+  // Filtres saisis et filtres envoyes a l'API
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [category, setCategory] = useState('');
@@ -24,49 +24,44 @@ function App() {
     category: '',
   });
 
-  // Etats des donnees Analytics (couche Gold)
+  // Donnees Analytics (couche Gold)
   const [kpi, setKpi] = useState(null);
   const [graphiques, setGraphiques] = useState([]);
   const [derniereMajGold, setDerniereMajGold] = useState(null);
   const [chargementAnalytics, setChargementAnalytics] = useState(false);
   const [erreurAnalytics, setErreurAnalytics] = useState('');
 
-  // Deconnecte l'utilisateur et efface le jeton
-  const seDeconnecter = useCallback(() => {
+  const seDeconnecter = () => {
     localStorage.removeItem('token');
     setUtilisateur(null);
     setKpi(null);
     setGraphiques([]);
     setOngletActif('utilisateur');
+  };
+
+  // Verifie la session au demarrage et ecoute si le jeton expire
+  useEffect(() => {
+    window.addEventListener('jeton-expire', seDeconnecter);
+
+    const token = localStorage.getItem('token');
+    if (token) {
+      requeteApi('/auth/profile')
+        .then((profil) => setUtilisateur(profil))
+        .catch(() => {
+          localStorage.removeItem('token');
+          setUtilisateur(null);
+        })
+        .finally(() => setVerificationSession(false));
+    }
+
+    return () => {
+      window.removeEventListener('jeton-expire', seDeconnecter);
+    };
   }, []);
 
-  // Quand la page charge, si on a deja un jeton, on verifie s'il est encore bon
+  // Charge les KPI et les graphiques quand l'utilisateur est connecte
   useEffect(() => {
-    const token = localStorage.getItem('token');
-    if (!token) {
-      return;
-    }
-
-    async function verifierProfil() {
-      try {
-        const profil = await requeteApi('/auth/profile', {}, seDeconnecter);
-        setUtilisateur(profil);
-      } catch {
-        localStorage.removeItem('token');
-        setUtilisateur(null);
-      } finally {
-        setVerificationSession(false);
-      }
-    }
-
-    verifierProfil();
-  }, [seDeconnecter]);
-
-  // Charge les KPI et les graphiques Chart.js depuis le backend quand on est connecte
-  useEffect(() => {
-    if (!utilisateur) {
-      return;
-    }
+    if (!utilisateur) return;
 
     let annule = false;
 
@@ -86,31 +81,28 @@ function App() {
         const qsCharts = paramsCharts.toString() ? `?${paramsCharts.toString()}` : '';
 
         const [repKpi, repCharts] = await Promise.all([
-          requeteApi(`/analytics/kpi${qsKpi}`, {}, seDeconnecter),
-          requeteApi(`/analytics/charts${qsCharts}`, {}, seDeconnecter),
+          requeteApi(`/analytics/kpi${qsKpi}`),
+          requeteApi(`/analytics/charts${qsCharts}`),
         ]);
 
         if (annule) return;
-
         setKpi(repKpi);
         setGraphiques(repCharts?.data || []);
         setDerniereMajGold(repKpi?.updated_at || repCharts?.updated_at || null);
       } catch (err) {
-        if (annule) return;
-        setErreurAnalytics(err.message || 'Impossible de charger les statistiques Gold.');
-      } finally {
         if (!annule) {
-          setChargementAnalytics(false);
+          setErreurAnalytics(err.message || 'Impossible de charger les statistiques Gold.');
         }
+      } finally {
+        if (!annule) setChargementAnalytics(false);
       }
     }
 
     chargerAnalytics();
-
     return () => {
       annule = true;
     };
-  }, [utilisateur, filtresAppliques, seDeconnecter]);
+  }, [utilisateur, filtresAppliques]);
 
   const appliquerFiltres = (e) => {
     e.preventDefault();
@@ -134,7 +126,6 @@ function App() {
     );
   }
 
-  // Si personne n'est connecte, on montre seulement la page de connexion
   if (!utilisateur) {
     return (
       <LogIn
@@ -146,7 +137,7 @@ function App() {
     );
   }
 
-  // Un utilisateur normal ne doit jamais voir l'onglet admin
+  // Un utilisateur normal ne peut pas ouvrir l'onglet admin
   const ongletVisible =
     ongletActif === 'admin' && !utilisateur.isAdmin ? 'utilisateur' : ongletActif;
 
@@ -273,15 +264,11 @@ function App() {
               key={`${filtresAppliques.startDate}-${filtresAppliques.endDate}`}
               startDate={filtresAppliques.startDate}
               endDate={filtresAppliques.endDate}
-              onJetonExpire={seDeconnecter}
             />
           </section>
         ) : (
           <section className="admin-section">
-            <AdminDashboard
-              onJetonExpire={seDeconnecter}
-              nbGraphiquesGold={graphiques.length}
-            />
+            <AdminDashboard />
           </section>
         )}
       </main>

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { requeteApi } from '../services/api';
 
 // Tableau pagine des trajets nettoyes (couche Silver)
-export default function TableauObservations({ startDate, endDate, onJetonExpire }) {
+export default function TableauObservations({ startDate, endDate }) {
   const [observations, setObservations] = useState([]);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -25,15 +25,9 @@ export default function TableauObservations({ startDate, endDate, onJetonExpire 
         if (startDate) params.set('startDate', startDate);
         if (endDate) params.set('endDate', endDate);
 
-        const res = await requeteApi(
-          `/observations?${params.toString()}`,
-          {},
-          onJetonExpire,
-        );
-
+        const res = await requeteApi(`/observations?${params.toString()}`);
         if (annule) return;
 
-        // On gere les differents formats simples que le backend peut renvoyer
         const liste = Array.isArray(res) ? res : res?.data || res?.items || [];
         const meta = res?.meta || res || {};
 
@@ -42,27 +36,22 @@ export default function TableauObservations({ startDate, endDate, onJetonExpire 
         setTotalPages(Math.max(1, Number(meta.totalPages ?? 1)));
       } catch (err) {
         if (annule) return;
-        if (err.status === 404) {
-          setMessageErreur(
-            "La route /observations n'est pas encore disponible sur le serveur.",
-          );
-        } else {
-          setMessageErreur(err.message || 'Erreur lors du chargement des trajets.');
-        }
+        setMessageErreur(
+          err.status === 404
+            ? "La route /observations n'est pas encore disponible sur le serveur."
+            : err.message || 'Erreur lors du chargement des trajets.',
+        );
         setObservations([]);
       } finally {
-        if (!annule) {
-          setChargement(false);
-        }
+        if (!annule) setChargement(false);
       }
     }
 
     chargerObservations();
-
     return () => {
       annule = true;
     };
-  }, [page, startDate, endDate, onJetonExpire]);
+  }, [page, startDate, endDate]);
 
   return (
     <div className="table-card">

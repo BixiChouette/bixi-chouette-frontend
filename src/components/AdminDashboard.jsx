@@ -1,114 +1,68 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import GraphiqueChart from './GraphiqueChart';
 import { requeteApi } from '../services/api';
 
 // Tableau de bord administrateur connecte aux routes /admin
-export default function AdminDashboard({ onJetonExpire, nbGraphiquesGold = 0 }) {
+export default function AdminDashboard() {
   const [sante, setSante] = useState(null);
   const [chargementSante, setChargementSante] = useState(true);
   const [erreurAdmin, setErreurAdmin] = useState('');
+  const [rafraichir, setRafraichir] = useState(0);
 
   const [pipelineEnCours, setPipelineEnCours] = useState(false);
   const [retourPipeline, setRetourPipeline] = useState(null);
 
-  // Petit historique de la session pour les 3 graphiques techniques
-  const [historiqueLatence, setHistoriqueLatence] = useState([]);
-  const [historiqueRuns, setHistoriqueRuns] = useState([]);
-
-  const appliquerReponseSante = useCallback((donnees) => {
-    setSante(donnees);
-    const latence = donnees?.database?.latencyMs;
-    if (latence !== null && latence !== undefined) {
-      const heure = new Date().toLocaleTimeString('fr-CA');
-      setHistoriqueLatence((prev) => [...prev.slice(-7), { heure, latence }]);
-    }
-  }, []);
-
-  const chargerSante = useCallback(async () => {
-    setChargementSante(true);
-    setErreurAdmin('');
-
-    try {
-      const donnees = await requeteApi('/admin/health', {}, onJetonExpire);
-      appliquerReponseSante(donnees);
-    } catch (err) {
-      if (err.status === 404) {
-        setErreurAdmin(
-          "Les routes /admin ne sont pas encore disponibles sur ce serveur.",
-        );
-      } else {
-        setErreurAdmin(err.message || "Impossible de lire l'état du système.");
-      }
-    } finally {
-      setChargementSante(false);
-    }
-  }, [onJetonExpire, appliquerReponseSante]);
-
+  // Charge l'etat du systeme au demarrage et quand on clique Actualiser
   useEffect(() => {
     let annule = false;
 
-    async function chargerAuDemarrage() {
+    async function lireSante() {
       try {
-        const donnees = await requeteApi('/admin/health', {}, onJetonExpire);
+        const donnees = await requeteApi('/admin/health');
         if (!annule) {
-          appliquerReponseSante(donnees);
+          setSante(donnees);
+          setErreurAdmin('');
         }
       } catch (err) {
         if (!annule) {
-          if (err.status === 404) {
-            setErreurAdmin(
-              "Les routes /admin ne sont pas encore disponibles sur ce serveur.",
-            );
-          } else {
-            setErreurAdmin(err.message || "Impossible de lire l'état du système.");
-          }
+          setErreurAdmin(
+            err.status === 404
+              ? "Les routes /admin ne sont pas encore disponibles sur ce serveur."
+              : err.message || "Impossible de lire l'état du système.",
+          );
         }
       } finally {
-        if (!annule) {
-          setChargementSante(false);
-        }
+        if (!annule) setChargementSante(false);
       }
     }
 
-    chargerAuDemarrage();
-
+    lireSante();
     return () => {
       annule = true;
     };
-  }, [onJetonExpire, appliquerReponseSante]);
+  }, [rafraichir]);
 
-  // Lance le pipeline Python cote serveur et mesure le temps de reponse
+  // Lance le pipeline Python et mesure le temps de reponse
   const lancerPipeline = async () => {
     setPipelineEnCours(true);
     setRetourPipeline(null);
     const debut = Date.now();
 
     try {
-      const rep = await requeteApi(
-        '/admin/pipeline/run',
-        { method: 'POST' },
-        onJetonExpire,
-      );
+      const rep = await requeteApi('/admin/pipeline/run', { method: 'POST' });
       const dureeMs = rep?.durationMs ?? Date.now() - debut;
-      const heure = new Date().toLocaleTimeString('fr-CA');
-
       setRetourPipeline({
         succes: true,
         message: rep?.message || 'Pipeline ETL lancé avec succès.',
         dureeMs,
       });
-      setHistoriqueRuns((prev) => [...prev.slice(-7), { heure, dureeMs, ok: 1 }]);
-      await chargerSante();
+      setRafraichir((n) => n + 1);
     } catch (err) {
-      const dureeMs = Date.now() - debut;
-      const heure = new Date().toLocaleTimeString('fr-CA');
-
       setRetourPipeline({
         succes: false,
         message: err.message || 'Échec du lancement du pipeline ETL.',
-        dureeMs,
+        dureeMs: Date.now() - debut,
       });
-      setHistoriqueRuns((prev) => [...prev.slice(-7), { heure, dureeMs, ok: 0 }]);
     } finally {
       setPipelineEnCours(false);
     }
@@ -134,7 +88,14 @@ export default function AdminDashboard({ onJetonExpire, nbGraphiquesGold = 0 }) 
     <div className="admin-container">
       <div className="section-header">
         <h2>Panneau d&apos;administration</h2>
-        <button className="tab-btn" onClick={chargerSante} disabled={chargementSante}>
+        <button
+          className="tab-btn"
+          onClick={() => {
+            setChargementSante(true);
+            setRafraichir((n) => n + 1);
+          }}
+          disabled={chargementSante}
+        >
           {chargementSante ? 'Actualisation...' : 'Actualiser'}
         </button>
       </div>
@@ -180,38 +141,21 @@ export default function AdminDashboard({ onJetonExpire, nbGraphiquesGold = 0 }) 
       <div className="admin-charts-grid">
         <GraphiqueChart
           titre="Latence MongoDB (ms)"
-          type="line"
-          labels={historiqueLatence.map((h) => h.heure)}
-          datasets={[
-            {
-              label: 'Latence (ms)',
-              data: historiqueLatence.map((h) => h.latence),
-            },
-          ]}
-        />
-
-        <GraphiqueChart
-          titre="Temps de réponse ETL (ms)"
           type="bar"
-          labels={historiqueRuns.map((r) => r.heure)}
-          datasets={[
-            {
-              label: 'Durée (ms)',
-              data: historiqueRuns.map((r) => r.dureeMs),
-            },
-          ]}
+          labels={['MongoDB']}
+          datasets={[{ label: 'Latence (ms)', data: [Number(sante?.database?.latencyMs || 0)] }]}
         />
-
         <GraphiqueChart
-          titre="État des couches disponibles"
+          titre="Durée du dernier lancement ETL (ms)"
           type="bar"
-          labels={['Bronze (docs)', 'Graphiques Gold']}
-          datasets={[
-            {
-              label: 'Quantité',
-              data: [Number(sante?.bronzeObservations || 0), nbGraphiquesGold],
-            },
-          ]}
+          labels={['Pipeline ETL']}
+          datasets={[{ label: 'Durée (ms)', data: [Number(retourPipeline?.dureeMs || 0)] }]}
+        />
+        <GraphiqueChart
+          titre="Volume couche Bronze"
+          type="bar"
+          labels={['bronze_trips']}
+          datasets={[{ label: 'Documents', data: [Number(sante?.bronzeObservations || 0)] }]}
         />
       </div>
     </div>
