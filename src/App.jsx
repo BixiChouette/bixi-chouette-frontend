@@ -8,29 +8,37 @@ import { requeteApi } from './services/api';
 import './App.css';
 
 function App() {
+  // Garde en memoire quel onglet est ouvert ("utilisateur" ou "admin")
   const [ongletActif, setOngletActif] = useState('utilisateur');
+
+  // Contient les infos de la personne connectee (email, isAdmin...) ou null si deconnectee
   const [utilisateur, setUtilisateur] = useState(null);
+
+  // Vrai au demarrage seulement s'il y a deja un jeton sauvegarde a verifier
   const [verificationSession, setVerificationSession] = useState(() =>
     Boolean(localStorage.getItem('token')),
   );
 
-  // Filtres saisis et filtres envoyes a l'API
+  // Valeurs tapees dans les champs de filtres (avant de cliquer "Filtrer")
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [category, setCategory] = useState('');
+
+  // Filtres reellement envoyes a l'API quand l'utilisateur clique "Filtrer" ou "Reinitialiser"
   const [filtresAppliques, setFiltresAppliques] = useState({
     startDate: '',
     endDate: '',
     category: '',
   });
 
-  // Donnees Analytics (couche Gold)
+  // Donnees recues de l'API Analytics (couche Gold)
   const [kpi, setKpi] = useState(null);
   const [graphiques, setGraphiques] = useState([]);
   const [derniereMajGold, setDerniereMajGold] = useState(null);
   const [chargementAnalytics, setChargementAnalytics] = useState(false);
   const [erreurAnalytics, setErreurAnalytics] = useState('');
 
+  // Efface le jeton du navigateur, vide les donnees et renvoie vers la page de connexion
   const seDeconnecter = () => {
     localStorage.removeItem('token');
     setUtilisateur(null);
@@ -39,7 +47,9 @@ function App() {
     setOngletActif('utilisateur');
   };
 
-  // Verifie la session au demarrage et ecoute si le jeton expire
+  // Au premier chargement de la page :
+  // 1. On ecoute si api.js signale un jeton expire ("jeton-expire")
+  // 2. S'il y a deja un jeton dans localStorage, on verifie avec GET /auth/profile s'il est encore bon
   useEffect(() => {
     window.addEventListener('jeton-expire', seDeconnecter);
 
@@ -54,12 +64,13 @@ function App() {
         .finally(() => setVerificationSession(false));
     }
 
+    // Nettoyage de l'ecouteur quand le composant disparait
     return () => {
       window.removeEventListener('jeton-expire', seDeconnecter);
     };
   }, []);
 
-  // Charge les KPI et les graphiques quand l'utilisateur est connecte
+  // Charge les KPI et les graphiques Gold des que l'utilisateur est connecte ou change les filtres
   useEffect(() => {
     if (!utilisateur) return;
 
@@ -70,6 +81,7 @@ function App() {
       setErreurAnalytics('');
 
       try {
+        // On prepare les parametres d'URL pour /kpi et /charts
         const paramsKpi = new URLSearchParams();
         if (filtresAppliques.startDate) paramsKpi.set('startDate', filtresAppliques.startDate);
         if (filtresAppliques.endDate) paramsKpi.set('endDate', filtresAppliques.endDate);
@@ -80,6 +92,7 @@ function App() {
         const qsKpi = paramsKpi.toString() ? `?${paramsKpi.toString()}` : '';
         const qsCharts = paramsCharts.toString() ? `?${paramsCharts.toString()}` : '';
 
+        // On appelle /analytics/kpi et /analytics/charts en meme temps pour aller plus vite
         const [repKpi, repCharts] = await Promise.all([
           requeteApi(`/analytics/kpi${qsKpi}`),
           requeteApi(`/analytics/charts${qsCharts}`),
@@ -116,6 +129,7 @@ function App() {
     setFiltresAppliques({ startDate: '', endDate: '', category: '' });
   };
 
+  // Pendant qu'on verifie le jeton au demarrage, on affiche un court message d'attente
   if (verificationSession) {
     return (
       <div className="app-layout">
@@ -126,6 +140,7 @@ function App() {
     );
   }
 
+  // Protection principale : si personne n'est connecte, on affiche uniquement la page LogIn
   if (!utilisateur) {
     return (
       <LogIn
@@ -137,7 +152,8 @@ function App() {
     );
   }
 
-  // Un utilisateur normal ne peut pas ouvrir l'onglet admin
+  // Protection par role : meme si l'etat etait sur "admin", un utilisateur normal (isAdmin = false)
+  // est toujours force sur l'onglet "utilisateur"
   const ongletVisible =
     ongletActif === 'admin' && !utilisateur.isAdmin ? 'utilisateur' : ongletActif;
 
@@ -149,6 +165,7 @@ function App() {
           <span className="subtitle">Collecte &amp; Analyse des données BIXI Montréal</span>
         </div>
         <nav className="nav-tabs">
+          {/* Affiche le courriel de la personne connectee */}
           <span className="user-badge">{utilisateur.email}</span>
           <button
             className={ongletVisible === 'utilisateur' ? 'tab-btn active' : 'tab-btn'}
@@ -157,6 +174,7 @@ function App() {
             Tableau de Bord Utilisateur
           </button>
 
+          {/* Le bouton Admin apparait seulement si l'utilisateur a isAdmin === true */}
           {utilisateur.isAdmin && (
             <button
               className={ongletVisible === 'admin' ? 'tab-btn active' : 'tab-btn'}
@@ -166,6 +184,7 @@ function App() {
             </button>
           )}
 
+          {/* Bouton pour se deconnecter a tout moment */}
           <button className="logout-btn" onClick={seDeconnecter}>
             Déconnexion
           </button>
@@ -185,6 +204,7 @@ function App() {
               </span>
             </div>
 
+            {/* Formulaire des filtres (plage de dates + categorie de graphique) */}
             <form className="filtres-bar" onSubmit={appliquerFiltres}>
               <div className="filtre-champ">
                 <label htmlFor="startDate">Date début</label>
@@ -236,6 +256,7 @@ function App() {
 
             <KpiCards stats={kpi} chargement={chargementAnalytics} />
 
+            {/* Affichage des graphiques Chart.js selon l'etat (chargement, vide ou donnees recues) */}
             {chargementAnalytics ? (
               <div className="chart-card">
                 <p className="etat-info">Chargement des graphiques...</p>
@@ -260,6 +281,7 @@ function App() {
               </div>
             )}
 
+            {/* Tableau pagine des trajets nettoyes (la cle remet la page a 1 quand les dates changent) */}
             <TableauObservations
               key={`${filtresAppliques.startDate}-${filtresAppliques.endDate}`}
               startDate={filtresAppliques.startDate}
