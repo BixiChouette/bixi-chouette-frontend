@@ -12,8 +12,8 @@ function App() {
   // Contient les infos de la personne connectee (email, isAdmin...) ou null si deconnectee
   const [utilisateur, setUtilisateur] = useState(null);
 
-  // Vrai au demarrage seulement s'il y a deja un jeton sauvegarde a verifier
-  const [verificationSession, setVerificationSession] = useState(() =>
+  // Vrai au demarrage s'il y a deja un jeton sauvegarde a verifier
+  const [verificationSession, setVerificationSession] = useState(
     Boolean(localStorage.getItem('token')),
   );
 
@@ -24,28 +24,20 @@ function App() {
     setOngletActif('utilisateur');
   };
 
-  // Au premier chargement de la page, si un jeton existe deja dans localStorage,
-  // on demande au serveur s'il est encore valide (route GET /auth/profile)
+  // Au premier chargement, si un jeton existe dans localStorage, on verifie s'il est encore bon
   useEffect(() => {
     const token = localStorage.getItem('token');
     if (!token) {
       return;
     }
 
-    async function verifierProfil() {
-      try {
-        const profil = await requeteApi('/auth/profile', {}, seDeconnecter);
-        setUtilisateur(profil);
-      } catch {
-        // Si le jeton est expire ou invalide, on le supprime et on reste deconnecte
+    requeteApi('/auth/profile', {}, seDeconnecter)
+      .then((profil) => setUtilisateur(profil))
+      .catch(() => {
         localStorage.removeItem('token');
         setUtilisateur(null);
-      } finally {
-        setVerificationSession(false);
-      }
-    }
-
-    verifierProfil();
+      })
+      .finally(() => setVerificationSession(false));
   }, []);
 
   // Pendant qu'on verifie le jeton au demarrage, on affiche un court message d'attente
@@ -71,10 +63,11 @@ function App() {
     );
   }
 
-  // Protection par role : meme si l'etat etait sur "admin", un utilisateur normal (isAdmin = false)
-  // est toujours force sur l'onglet "utilisateur"
-  const ongletVisible =
-    ongletActif === 'admin' && !utilisateur.isAdmin ? 'utilisateur' : ongletActif;
+  // Protection par role : un utilisateur normal (isAdmin = false) reste sur l'onglet utilisateur
+  let ongletVisible = ongletActif;
+  if (ongletActif === 'admin' && !utilisateur.isAdmin) {
+    ongletVisible = 'utilisateur';
+  }
 
   return (
     <div className="app-layout">
