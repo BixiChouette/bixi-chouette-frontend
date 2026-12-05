@@ -6,20 +6,26 @@ import { requeteApi } from './services/api';
 import './App.css';
 
 function App() {
+  // Garde en memoire quel onglet est ouvert ("utilisateur" ou "admin")
   const [ongletActif, setOngletActif] = useState('utilisateur');
+
+  // Contient les infos de la personne connectee (email, isAdmin...) ou null si deconnectee
   const [utilisateur, setUtilisateur] = useState(null);
+
+  // Vrai au demarrage seulement s'il y a deja un jeton sauvegarde a verifier
   const [verificationSession, setVerificationSession] = useState(() =>
     Boolean(localStorage.getItem('token')),
   );
 
-  // Deconnecte l'utilisateur et efface le jeton
+  // Efface le jeton du navigateur et remet l'ecran sur la page de connexion
   const seDeconnecter = () => {
     localStorage.removeItem('token');
     setUtilisateur(null);
     setOngletActif('utilisateur');
   };
 
-  // Quand la page charge, si on a deja un jeton, on verifie s'il est encore bon
+  // Au premier chargement de la page, si un jeton existe deja dans localStorage,
+  // on demande au serveur s'il est encore valide (route GET /auth/profile)
   useEffect(() => {
     const token = localStorage.getItem('token');
     if (!token) {
@@ -31,6 +37,7 @@ function App() {
         const profil = await requeteApi('/auth/profile', {}, seDeconnecter);
         setUtilisateur(profil);
       } catch {
+        // Si le jeton est expire ou invalide, on le supprime et on reste deconnecte
         localStorage.removeItem('token');
         setUtilisateur(null);
       } finally {
@@ -41,6 +48,7 @@ function App() {
     verifierProfil();
   }, []);
 
+  // Pendant qu'on verifie le jeton au demarrage, on affiche un court message d'attente
   if (verificationSession) {
     return (
       <div className="app-layout">
@@ -51,7 +59,7 @@ function App() {
     );
   }
 
-  // Si personne n'est connecte, on montre seulement la page de connexion
+  // Protection principale : si personne n'est connecte, on affiche uniquement la page LogIn
   if (!utilisateur) {
     return (
       <LogIn
@@ -63,7 +71,8 @@ function App() {
     );
   }
 
-  // Un utilisateur normal ne doit jamais voir l'onglet admin
+  // Protection par role : meme si l'etat etait sur "admin", un utilisateur normal (isAdmin = false)
+  // est toujours force sur l'onglet "utilisateur"
   const ongletVisible =
     ongletActif === 'admin' && !utilisateur.isAdmin ? 'utilisateur' : ongletActif;
 
@@ -75,6 +84,7 @@ function App() {
           <span className="subtitle">Collecte &amp; Analyse des données BIXI Montréal</span>
         </div>
         <nav className="nav-tabs">
+          {/* Affiche le courriel de la personne connectee */}
           <span className="user-badge">{utilisateur.email}</span>
           <button
             className={ongletVisible === 'utilisateur' ? 'tab-btn active' : 'tab-btn'}
@@ -83,6 +93,7 @@ function App() {
             Tableau de Bord Utilisateur
           </button>
 
+          {/* Le bouton Admin apparait seulement si l'utilisateur a isAdmin === true */}
           {utilisateur.isAdmin && (
             <button
               className={ongletVisible === 'admin' ? 'tab-btn active' : 'tab-btn'}
@@ -92,6 +103,7 @@ function App() {
             </button>
           )}
 
+          {/* Bouton pour se deconnecter a tout moment */}
           <button className="logout-btn" onClick={seDeconnecter}>
             Déconnexion
           </button>
