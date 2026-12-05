@@ -10,9 +10,8 @@ export default function TableauObservations({ startDate, endDate }) {
   const [chargement, setChargement] = useState(false);
   const [messageErreur, setMessageErreur] = useState('');
 
+  // Charge une page de trajets chaque fois que la page ou les dates changent
   useEffect(() => {
-    let annule = false;
-
     async function chargerObservations() {
       setChargement(true);
       setMessageErreur('');
@@ -26,31 +25,33 @@ export default function TableauObservations({ startDate, endDate }) {
         if (endDate) params.set('endDate', endDate);
 
         const res = await requeteApi(`/observations?${params.toString()}`);
-        if (annule) return;
 
-        const liste = Array.isArray(res) ? res : res?.data || res?.items || [];
+        let liste = [];
+        if (Array.isArray(res)) {
+          liste = res;
+        } else if (res?.data) {
+          liste = res.data;
+        } else if (res?.items) {
+          liste = res.items;
+        }
+
         const meta = res?.meta || res || {};
-
         setObservations(liste);
         setTotal(Number(meta.total ?? liste.length));
         setTotalPages(Math.max(1, Number(meta.totalPages ?? 1)));
       } catch (err) {
-        if (annule) return;
-        setMessageErreur(
-          err.status === 404
-            ? "La route /observations n'est pas encore disponible sur le serveur."
-            : err.message || 'Erreur lors du chargement des trajets.',
-        );
+        if (err.status === 404) {
+          setMessageErreur("La route /observations n'est pas encore disponible sur le serveur.");
+        } else {
+          setMessageErreur(err.message || 'Erreur lors du chargement des trajets.');
+        }
         setObservations([]);
       } finally {
-        if (!annule) setChargement(false);
+        setChargement(false);
       }
     }
 
     chargerObservations();
-    return () => {
-      annule = true;
-    };
   }, [page, startDate, endDate]);
 
   return (

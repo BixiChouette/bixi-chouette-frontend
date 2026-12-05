@@ -26,25 +26,27 @@ export async function requeteApi(chemin, options = {}) {
 
   // On essaie de lire le corps JSON seulement si le serveur a vraiment renvoye du JSON
   let donnees = null;
-  if ((reponse.headers.get('content-type') || '').includes('application/json')) {
+  const typeContenu = reponse.headers.get('content-type') || '';
+  if (typeContenu.includes('application/json')) {
     donnees = await reponse.json();
   }
 
   // Si le serveur repond 401 (jeton absent, invalide ou expire), on efface le jeton
-  // et on envoie un petit signal "jeton-expire" que App.jsx ecoute pour deconnecter
   // (Sauf pour /auth/login ou 401 veut juste dire mauvais mot de passe)
   if (reponse.status === 401 && chemin !== '/auth/login') {
     localStorage.removeItem('token');
-    window.dispatchEvent(new Event('jeton-expire'));
     throw new Error('Votre session a expiré. Veuillez vous reconnecter.');
   }
 
   // Si le serveur renvoie une erreur (400, 403, 404, 500...), on prepare un message lisible
   if (!reponse.ok) {
-    // NestJS renvoie parfois une liste de messages (tableau) lors des erreurs de validation
-    const msg = Array.isArray(donnees?.message)
-      ? donnees.message.join(', ')
-      : donnees?.message || `Erreur serveur (${reponse.status})`;
+    let msg = `Erreur serveur (${reponse.status})`;
+    if (Array.isArray(donnees?.message)) {
+      msg = donnees.message.join(', ');
+    } else if (donnees?.message) {
+      msg = donnees.message;
+    }
+
     const erreur = new Error(msg);
     erreur.status = reponse.status;
     throw erreur;

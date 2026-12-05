@@ -14,8 +14,8 @@ function App() {
   // Contient les infos de la personne connectee (email, isAdmin...) ou null si deconnectee
   const [utilisateur, setUtilisateur] = useState(null);
 
-  // Vrai au demarrage seulement s'il y a deja un jeton sauvegarde a verifier
-  const [verificationSession, setVerificationSession] = useState(() =>
+  // Vrai au demarrage s'il y a deja un jeton sauvegarde a verifier
+  const [verificationSession, setVerificationSession] = useState(
     Boolean(localStorage.getItem('token')),
   );
 
@@ -47,34 +47,25 @@ function App() {
     setOngletActif('utilisateur');
   };
 
-  // Au premier chargement de la page :
-  // 1. On ecoute si api.js signale un jeton expire ("jeton-expire")
-  // 2. S'il y a deja un jeton dans localStorage, on verifie avec GET /auth/profile s'il est encore bon
+  // Au premier chargement, si un jeton existe dans localStorage, on verifie avec GET /auth/profile s'il est encore bon
   useEffect(() => {
-    window.addEventListener('jeton-expire', seDeconnecter);
-
     const token = localStorage.getItem('token');
-    if (token) {
-      requeteApi('/auth/profile')
-        .then((profil) => setUtilisateur(profil))
-        .catch(() => {
-          localStorage.removeItem('token');
-          setUtilisateur(null);
-        })
-        .finally(() => setVerificationSession(false));
+    if (!token) {
+      return;
     }
 
-    // Nettoyage de l'ecouteur quand le composant disparait
-    return () => {
-      window.removeEventListener('jeton-expire', seDeconnecter);
-    };
+    requeteApi('/auth/profile')
+      .then((profil) => setUtilisateur(profil))
+      .catch(() => {
+        localStorage.removeItem('token');
+        setUtilisateur(null);
+      })
+      .finally(() => setVerificationSession(false));
   }, []);
 
   // Charge les KPI et les graphiques Gold des que l'utilisateur est connecte ou change les filtres
   useEffect(() => {
     if (!utilisateur) return;
-
-    let annule = false;
 
     async function chargerAnalytics() {
       setChargementAnalytics(true);
@@ -92,29 +83,26 @@ function App() {
         const qsKpi = paramsKpi.toString() ? `?${paramsKpi.toString()}` : '';
         const qsCharts = paramsCharts.toString() ? `?${paramsCharts.toString()}` : '';
 
-        // On appelle /analytics/kpi et /analytics/charts en meme temps pour aller plus vite
-        const [repKpi, repCharts] = await Promise.all([
-          requeteApi(`/analytics/kpi${qsKpi}`),
-          requeteApi(`/analytics/charts${qsCharts}`),
-        ]);
+        // On appelle d'abord les KPI, puis les graphiques
+        const repKpi = await requeteApi(`/analytics/kpi${qsKpi}`);
+        const repCharts = await requeteApi(`/analytics/charts${qsCharts}`);
 
-        if (annule) return;
         setKpi(repKpi);
         setGraphiques(repCharts?.data || []);
         setDerniereMajGold(repKpi?.updated_at || repCharts?.updated_at || null);
       } catch (err) {
-        if (!annule) {
-          setErreurAnalytics(err.message || 'Impossible de charger les statistiques Gold.');
+        // Si requeteApi a supprime le jeton (erreur 401), on deconnecte l'ecran
+        if (!localStorage.getItem('token')) {
+          seDeconnecter();
+          return;
         }
+        setErreurAnalytics(err.message || 'Impossible de charger les statistiques Gold.');
       } finally {
-        if (!annule) setChargementAnalytics(false);
+        setChargementAnalytics(false);
       }
     }
 
     chargerAnalytics();
-    return () => {
-      annule = true;
-    };
   }, [utilisateur, filtresAppliques]);
 
   const appliquerFiltres = (e) => {
@@ -152,10 +140,11 @@ function App() {
     );
   }
 
-  // Protection par role : meme si l'etat etait sur "admin", un utilisateur normal (isAdmin = false)
-  // est toujours force sur l'onglet "utilisateur"
-  const ongletVisible =
-    ongletActif === 'admin' && !utilisateur.isAdmin ? 'utilisateur' : ongletActif;
+  // Protection par role : un utilisateur normal (isAdmin = false) reste sur l'onglet utilisateur
+  let ongletVisible = ongletActif;
+  if (ongletActif === 'admin' && !utilisateur.isAdmin) {
+    ongletVisible = 'utilisateur';
+  }
 
   return (
     <div className="app-layout">

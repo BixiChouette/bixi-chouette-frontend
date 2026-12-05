@@ -7,40 +7,45 @@ export default function AdminDashboard() {
   const [sante, setSante] = useState(null);
   const [chargementSante, setChargementSante] = useState(true);
   const [erreurAdmin, setErreurAdmin] = useState('');
-  const [rafraichir, setRafraichir] = useState(0);
 
   const [pipelineEnCours, setPipelineEnCours] = useState(false);
   const [retourPipeline, setRetourPipeline] = useState(null);
 
-  // Charge l'etat du systeme au demarrage et quand on clique Actualiser
-  useEffect(() => {
-    let annule = false;
+  // Fonction simple pour lire GET /admin/health (utilisee au clic et apres un run)
+  async function chargerSante() {
+    setChargementSante(true);
+    setErreurAdmin('');
 
-    async function lireSante() {
-      try {
-        const donnees = await requeteApi('/admin/health');
-        if (!annule) {
-          setSante(donnees);
-          setErreurAdmin('');
-        }
-      } catch (err) {
-        if (!annule) {
-          setErreurAdmin(
-            err.status === 404
-              ? "Les routes /admin ne sont pas encore disponibles sur ce serveur."
-              : err.message || "Impossible de lire l'état du système.",
-          );
-        }
-      } finally {
-        if (!annule) setChargementSante(false);
+    try {
+      const donnees = await requeteApi('/admin/health');
+      setSante(donnees);
+    } catch (err) {
+      if (err.status === 404) {
+        setErreurAdmin("Les routes /admin ne sont pas encore disponibles sur ce serveur.");
+      } else {
+        setErreurAdmin(err.message || "Impossible de lire l'état du système.");
       }
+    } finally {
+      setChargementSante(false);
     }
+  }
 
-    lireSante();
-    return () => {
-      annule = true;
-    };
-  }, [rafraichir]);
+  // Charge l'etat du systeme au premier affichage
+  useEffect(() => {
+    requeteApi('/admin/health')
+      .then((donnees) => {
+        setSante(donnees);
+        setErreurAdmin('');
+      })
+      .catch((err) => {
+        if (err.status === 404) {
+          setErreurAdmin("Les routes /admin ne sont pas encore disponibles sur ce serveur.");
+        } else {
+          setErreurAdmin(err.message || "Impossible de lire l'état du système.");
+        }
+      })
+      .finally(() => setChargementSante(false));
+  }, []);
 
   // Lance le pipeline Python et mesure le temps de reponse
   const lancerPipeline = async () => {
@@ -56,7 +61,7 @@ export default function AdminDashboard() {
         message: rep?.message || 'Pipeline ETL lancé avec succès.',
         dureeMs,
       });
-      setRafraichir((n) => n + 1);
+      await chargerSante();
     } catch (err) {
       setRetourPipeline({
         succes: false,
@@ -68,34 +73,34 @@ export default function AdminDashboard() {
     }
   };
 
+  // Preparation simple des 3 textes a afficher
   const dbConnectee = sante?.database?.status === 'connected';
-  const texteStatutDb = chargementSante
-    ? 'Vérification...'
-    : sante?.database
-      ? `${dbConnectee ? '🟢 Connecté' : '🔴 Déconnecté'} (${sante.database.latencyMs ?? '—'} ms)`
-      : 'Non disponible';
+  let texteStatutDb = 'Non disponible';
+  if (chargementSante) {
+    texteStatutDb = 'Vérification...';
+  } else if (sante?.database) {
+    const icone = dbConnectee ? '🟢 Connecté' : '🔴 Déconnecté';
+    const latence = sante.database.latencyMs ?? '—';
+    texteStatutDb = `${icone} (${latence} ms)`;
+  }
 
-  const dernierLancement = sante?.pipeline?.latestRun
-    ? new Date(sante.pipeline.latestRun).toLocaleString('fr-CA')
-    : sante?.pipeline?.status || 'Aucun lancement enregistré';
+  let dernierLancement = 'Aucun lancement enregistré';
+  if (sante?.pipeline?.latestRun) {
+    dernierLancement = new Date(sante.pipeline.latestRun).toLocaleString('fr-CA');
+  } else if (sante?.pipeline?.status) {
+    dernierLancement = sante.pipeline.status;
+  }
 
-  const nbBronze =
-    sante?.bronzeObservations !== null && sante?.bronzeObservations !== undefined
-      ? `${Number(sante.bronzeObservations).toLocaleString('fr-CA')} documents`
-      : 'Non disponible';
+  let nbBronze = 'Non disponible';
+  if (sante?.bronzeObservations !== null && sante?.bronzeObservations !== undefined) {
+    nbBronze = `${Number(sante.bronzeObservations).toLocaleString('fr-CA')} documents`;
+  }
 
   return (
     <div className="admin-container">
       <div className="section-header">
         <h2>Panneau d&apos;administration</h2>
-        <button
-          className="tab-btn"
-          onClick={() => {
-            setChargementSante(true);
-            setRafraichir((n) => n + 1);
-          }}
-          disabled={chargementSante}
-        >
+        <button className="tab-btn" onClick={chargerSante} disabled={chargementSante}>
           {chargementSante ? 'Actualisation...' : 'Actualiser'}
         </button>
       </div>

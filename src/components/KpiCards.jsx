@@ -1,20 +1,25 @@
 // Affichage des 3 indicateurs cles (KPI) depuis l'API Gold
 export default function KpiCards({ stats, chargement }) {
-  const totalFormate = chargement
-    ? 'Chargement...'
-    : stats && stats.totalTrajets !== undefined
-      ? Number(stats.totalTrajets).toLocaleString('fr-CA')
-      : '—';
+  // Valeurs affichees par defaut quand ca charge ou s'il n'y a pas encore de donnees
+  let totalFormate = '—';
+  let dureeFormatee = 'Non disponible';
+  let secteurFormate = 'Non disponible';
 
-  const dureeFormatee = chargement
-    ? 'Chargement...'
-    : stats && stats.dureeMoyenneMinutes !== null && stats.dureeMoyenneMinutes !== undefined
-      ? `${stats.dureeMoyenneMinutes} min`
-      : 'Non disponible';
-
-  const secteurFormate = chargement
-    ? 'Chargement...'
-    : stats?.topArrondissement || 'Non disponible';
+  if (chargement) {
+    totalFormate = 'Chargement...';
+    dureeFormatee = 'Chargement...';
+    secteurFormate = 'Chargement...';
+  } else if (stats) {
+    if (stats.totalTrajets !== undefined) {
+      totalFormate = Number(stats.totalTrajets).toLocaleString('fr-CA');
+    }
+    if (stats.dureeMoyenneMinutes !== null && stats.dureeMoyenneMinutes !== undefined) {
+      dureeFormatee = `${stats.dureeMoyenneMinutes} min`;
+    }
+    if (stats.topArrondissement) {
+      secteurFormate = stats.topArrondissement;
+    }
+  }
 
   return (
     <div className="kpi-container">
