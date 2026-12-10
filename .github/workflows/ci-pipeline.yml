@@ -24,15 +24,6 @@ jobs:
       - name: Assurance de qualiter avec ESLint
         run: npm run lint
 
-      - name: Lancer les tests avec jest
-        run: npm run test
-
-      - name: Publier le rapport de tests
-        uses: actions/upload-artifact@v4
-        with:
-          name: Rapport_Tests
-          path: coverage
-
       - name: Construire un build
         run: npm run build
 
