@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import GraphiqueChart from './GraphiqueChart';
 import { requeteApi } from '../services/api';
 
@@ -17,6 +17,14 @@ export default function AdminDashboard({ onSessionExpiree }) {
 
   const [pipelineEnCours, setPipelineEnCours] = useState(false);
   const [retourPipeline, setRetourPipeline] = useState(null);
+  const estMonteRef = useRef(true);
+
+  useEffect(() => {
+    estMonteRef.current = true;
+    return () => {
+      estMonteRef.current = false;
+    };
+  }, []);
 
   // Fonction simple pour lire GET /admin/health (utilisee au clic et apres un run)
   async function chargerSante() {
@@ -25,15 +33,21 @@ export default function AdminDashboard({ onSessionExpiree }) {
 
     try {
       const donnees = await requeteApi('/admin/health');
-      setSante(donnees);
+      if (estMonteRef.current) {
+        setSante(donnees);
+      }
     } catch (err) {
       if (err.status === 401 || !localStorage.getItem('token')) {
         if (onSessionExpiree) onSessionExpiree();
         return;
       }
-      setErreurAdmin(lireMessageAdmin(err));
+      if (estMonteRef.current) {
+        setErreurAdmin(lireMessageAdmin(err));
+      }
     } finally {
-      setChargementSante(false);
+      if (estMonteRef.current) {
+        setChargementSante(false);
+      }
     }
   }
 
@@ -41,20 +55,42 @@ export default function AdminDashboard({ onSessionExpiree }) {
   useEffect(() => {
     requeteApi('/admin/health')
       .then((donnees) => {
-        setSante(donnees);
-        setErreurAdmin('');
+        if (estMonteRef.current) {
+          setSante(donnees);
+          setErreurAdmin('');
+        }
       })
       .catch((err) => {
         if (err.status === 401 || !localStorage.getItem('token')) {
           if (onSessionExpiree) onSessionExpiree();
           return;
         }
-        setErreurAdmin(lireMessageAdmin(err));
+        if (estMonteRef.current) {
+          setErreurAdmin(lireMessageAdmin(err));
+        }
       })
-      .finally(() => setChargementSante(false));
+      .finally(() => {
+        if (estMonteRef.current) {
+          setChargementSante(false);
+        }
+      });
   }, [onSessionExpiree]);
 
-  // Lance le pipeline Python et mesure le temps de reponse
+  // Interroge GET /admin/pipeline/runs/:id jusqu'a la fin de l'execution
+  const attendreFinPipeline = async (runId) => {
+    while (estMonteRef.current) {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      if (!estMonteRef.current) return null;
+
+      const etat = await requeteApi(`/admin/pipeline/runs/${runId}`);
+      if (etat?.status !== 'running') {
+        return etat;
+      }
+    }
+    return null;
+  };
+
+  // Lance le pipeline Python via POST /admin/pipeline/run et suit son avancement
   const lancerPipeline = async () => {
     setPipelineEnCours(true);
     setRetourPipeline(null);
@@ -62,21 +98,49 @@ export default function AdminDashboard({ onSessionExpiree }) {
 
     try {
       const rep = await requeteApi('/admin/pipeline/run', { method: 'POST' });
-      const dureeMs = rep?.durationMs ?? Date.now() - debut;
-      setRetourPipeline({
-        succes: true,
-        message: rep?.message || 'Pipeline ETL lancé avec succès.',
-        dureeMs,
-      });
+      const finalRun =
+        rep?._id && rep?.status === 'running'
+          ? await attendreFinPipeline(rep._id)
+          : rep;
+
+      if (!estMonteRef.current) return;
+
+      const dureeMs = finalRun?.durationMs ?? Date.now() - debut;
+      if (finalRun?.status === 'failed') {
+        setRetourPipeline({
+          succes: false,
+          message: finalRun.error || 'Échec du pipeline ETL.',
+          dureeMs,
+        });
+      } else {
+        const res = finalRun?.result;
+        const details =
+          res && typeof res === 'object'
+            ? ` (Bronze : ${res.bronze ?? 0}, Silver : ${res.silver ?? 0}, Gold : ${res.gold ?? 0})`
+            : '';
+        setRetourPipeline({
+          succes: true,
+          message: `Pipeline ETL exécuté avec succès${details}.`,
+          dureeMs,
+        });
+      }
       await chargerSante();
     } catch (err) {
-      setRetourPipeline({
-        succes: false,
-        message: err.message || 'Échec du lancement du pipeline ETL.',
-        dureeMs: Date.now() - debut,
-      });
+      if (err.status === 401 || !localStorage.getItem('token')) {
+        if (onSessionExpiree) onSessionExpiree();
+        return;
+      }
+      if (estMonteRef.current) {
+        setRetourPipeline({
+          succes: false,
+          message: err.message || 'Échec du lancement du pipeline ETL.',
+          dureeMs: Date.now() - debut,
+        });
+      }
     } finally {
-      setPipelineEnCours(false);
+      if (estMonteRef.current) {
+        setPipelineEnCours(false);
+      }
     }
   };
 
@@ -96,6 +160,8 @@ export default function AdminDashboard({ onSessionExpiree }) {
     dernierLancement = new Date(sante.pipeline.latestRun).toLocaleString('fr-CA');
   } else if (sante?.pipeline?.status === 'unavailable') {
     dernierLancement = 'Non disponible';
+  } else if (sante?.pipeline?.status === 'idle') {
+    dernierLancement = 'Aucun lancement enregistré';
   } else if (sante?.pipeline?.status) {
     dernierLancement = sante.pipeline.status;
   }
@@ -184,7 +250,12 @@ export default function AdminDashboard({ onSessionExpiree }) {
           titre="Durée du dernier lancement ETL (ms)"
           type="bar"
           labels={['Pipeline ETL']}
-          datasets={[{ label: 'Durée (ms)', data: [Number(retourPipeline?.dureeMs || 0)] }]}
+          datasets={[
+            {
+              label: 'Durée (ms)',
+              data: [Number(retourPipeline?.dureeMs ?? sante?.pipeline?.latestDurationMs ?? 0)],
+            },
+          ]}
         />
         <GraphiqueChart
           titre="Volume couche Bronze"
