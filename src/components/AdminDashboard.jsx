@@ -2,8 +2,15 @@ import { useEffect, useState } from 'react';
 import GraphiqueChart from './GraphiqueChart';
 import { requeteApi } from '../services/api';
 
+function lireMessageAdmin(err) {
+  if (err.status === 404) {
+    return "Les routes /admin ne sont pas encore disponibles sur ce serveur.";
+  }
+  return err.message || "Impossible de lire l'état du système.";
+}
+
 // Tableau de bord administrateur connecte aux routes /admin
-export default function AdminDashboard() {
+export default function AdminDashboard({ onSessionExpiree }) {
   const [sante, setSante] = useState(null);
   const [chargementSante, setChargementSante] = useState(true);
   const [erreurAdmin, setErreurAdmin] = useState('');
@@ -20,11 +27,11 @@ export default function AdminDashboard() {
       const donnees = await requeteApi('/admin/health');
       setSante(donnees);
     } catch (err) {
-      if (err.status === 404) {
-        setErreurAdmin("Les routes /admin ne sont pas encore disponibles sur ce serveur.");
-      } else {
-        setErreurAdmin(err.message || "Impossible de lire l'état du système.");
+      if (err.status === 401 || !localStorage.getItem('token')) {
+        if (onSessionExpiree) onSessionExpiree();
+        return;
       }
+      setErreurAdmin(lireMessageAdmin(err));
     } finally {
       setChargementSante(false);
     }
@@ -38,14 +45,14 @@ export default function AdminDashboard() {
         setErreurAdmin('');
       })
       .catch((err) => {
-        if (err.status === 404) {
-          setErreurAdmin("Les routes /admin ne sont pas encore disponibles sur ce serveur.");
-        } else {
-          setErreurAdmin(err.message || "Impossible de lire l'état du système.");
+        if (err.status === 401 || !localStorage.getItem('token')) {
+          if (onSessionExpiree) onSessionExpiree();
+          return;
         }
+        setErreurAdmin(lireMessageAdmin(err));
       })
       .finally(() => setChargementSante(false));
-  }, []);
+  }, [onSessionExpiree]);
 
   // Lance le pipeline Python et mesure le temps de reponse
   const lancerPipeline = async () => {
@@ -87,6 +94,8 @@ export default function AdminDashboard() {
   let dernierLancement = 'Aucun lancement enregistré';
   if (sante?.pipeline?.latestRun) {
     dernierLancement = new Date(sante.pipeline.latestRun).toLocaleString('fr-CA');
+  } else if (sante?.pipeline?.status === 'unavailable') {
+    dernierLancement = 'Non disponible';
   } else if (sante?.pipeline?.status) {
     dernierLancement = sante.pipeline.status;
   }
@@ -94,6 +103,14 @@ export default function AdminDashboard() {
   let nbBronze = 'Non disponible';
   if (sante?.bronzeObservations !== null && sante?.bronzeObservations !== undefined) {
     nbBronze = `${Number(sante.bronzeObservations).toLocaleString('fr-CA')} documents`;
+  }
+
+  // Normalise recentErrorLogs qu'il soit null, texte ou tableau
+  let logsErreur = [];
+  if (Array.isArray(sante?.pipeline?.recentErrorLogs)) {
+    logsErreur = sante.pipeline.recentErrorLogs;
+  } else if (sante?.pipeline?.recentErrorLogs) {
+    logsErreur = [sante.pipeline.recentErrorLogs];
   }
 
   return (
@@ -105,7 +122,7 @@ export default function AdminDashboard() {
         </button>
       </div>
 
-      {erreurAdmin && <p className="etat-vide">{erreurAdmin}</p>}
+      {erreurAdmin && <p className="erreur-bandeau">{erreurAdmin}</p>}
 
       <div className="admin-metrics">
         <div className="metric-box">
@@ -122,6 +139,19 @@ export default function AdminDashboard() {
           <p>Couche Bronze (MongoDB)</p>
           <span>📦 {nbBronze}</span>
         </div>
+      </div>
+
+      <div className="metric-box admin-logs">
+        <p>Derniers logs d&apos;erreur ETL</p>
+        {logsErreur.length === 0 ? (
+          <span className="etat-vide">Aucune erreur récente</span>
+        ) : (
+          <ul>
+            {logsErreur.map((log, idx) => (
+              <li key={idx}>{typeof log === 'string' ? log : JSON.stringify(log)}</li>
+            ))}
+          </ul>
+        )}
       </div>
 
       <div className="admin-actions">

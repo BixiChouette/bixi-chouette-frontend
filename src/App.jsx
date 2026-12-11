@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import KpiCards from './components/KpiCards';
 import AdminDashboard from './components/AdminDashboard';
 import LogIn from './components/LogIn';
@@ -39,13 +39,15 @@ function App() {
   const [erreurAnalytics, setErreurAnalytics] = useState('');
 
   // Efface le jeton du navigateur, vide les donnees et renvoie vers la page de connexion
-  const seDeconnecter = () => {
+  const seDeconnecter = useCallback(() => {
     localStorage.removeItem('token');
     setUtilisateur(null);
     setKpi(null);
     setGraphiques([]);
+    setDerniereMajGold(null);
+    setErreurAnalytics('');
     setOngletActif('utilisateur');
-  };
+  }, []);
 
   // Au premier chargement, si un jeton existe dans localStorage, on verifie avec GET /auth/profile s'il est encore bon
   useEffect(() => {
@@ -92,10 +94,12 @@ function App() {
         setDerniereMajGold(repKpi?.updated_at || repCharts?.updated_at || null);
       } catch (err) {
         // Si requeteApi a supprime le jeton (erreur 401), on deconnecte l'ecran
-        if (!localStorage.getItem('token')) {
+        if (err.status === 401 || !localStorage.getItem('token')) {
           seDeconnecter();
           return;
         }
+        setKpi(null);
+        setGraphiques([]);
         setErreurAnalytics(err.message || 'Impossible de charger les statistiques Gold.');
       } finally {
         setChargementAnalytics(false);
@@ -103,7 +107,7 @@ function App() {
     }
 
     chargerAnalytics();
-  }, [utilisateur, filtresAppliques]);
+  }, [utilisateur, filtresAppliques, seDeconnecter]);
 
   const appliquerFiltres = (e) => {
     e.preventDefault();
@@ -275,11 +279,12 @@ function App() {
               key={`${filtresAppliques.startDate}-${filtresAppliques.endDate}`}
               startDate={filtresAppliques.startDate}
               endDate={filtresAppliques.endDate}
+              onSessionExpiree={seDeconnecter}
             />
           </section>
         ) : (
           <section className="admin-section">
-            <AdminDashboard />
+            <AdminDashboard onSessionExpiree={seDeconnecter} />
           </section>
         )}
       </main>
