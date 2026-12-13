@@ -175,8 +175,7 @@ button {
   color: #475569;
 }
 
-.filtre-champ input,
-.filtre-champ select {
+.filtre-champ input {
   padding: 0.5rem 0.7rem;
   border: 1px solid #cbd5e1;
   border-radius: 6px;

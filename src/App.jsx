@@ -22,13 +22,11 @@ function App() {
   // Valeurs tapees dans les champs de filtres (avant de cliquer "Filtrer")
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
-  const [category, setCategory] = useState('');
 
   // Filtres reellement envoyes a l'API quand l'utilisateur clique "Filtrer" ou "Reinitialiser"
   const [filtresAppliques, setFiltresAppliques] = useState({
     startDate: '',
     endDate: '',
-    category: '',
   });
 
   // Donnees recues de l'API Analytics (couche Gold)
@@ -65,29 +63,31 @@ function App() {
       .finally(() => setVerificationSession(false));
   }, []);
 
-  // Charge les KPI et les graphiques Gold des que l'utilisateur est connecte ou change les filtres
+  // Protection par role : un utilisateur normal (isAdmin = false) reste sur l'onglet utilisateur
+  let ongletVisible = ongletActif;
+  if (ongletActif === 'admin' && !utilisateur?.isAdmin) {
+    ongletVisible = 'utilisateur';
+  }
+
+  // Charge les KPI et les graphiques Gold a l'ouverture du tableau utilisateur ou quand les filtres changent
   useEffect(() => {
-    if (!utilisateur) return;
+    if (!utilisateur || ongletVisible !== 'utilisateur') return;
 
     async function chargerAnalytics() {
       setChargementAnalytics(true);
       setErreurAnalytics('');
 
       try {
-        // On prepare les parametres d'URL pour /kpi et /charts
-        const paramsKpi = new URLSearchParams();
-        if (filtresAppliques.startDate) paramsKpi.set('startDate', filtresAppliques.startDate);
-        if (filtresAppliques.endDate) paramsKpi.set('endDate', filtresAppliques.endDate);
+        // On prepare les parametres de dates pour /kpi et /charts
+        const params = new URLSearchParams();
+        if (filtresAppliques.startDate) params.set('startDate', filtresAppliques.startDate);
+        if (filtresAppliques.endDate) params.set('endDate', filtresAppliques.endDate);
 
-        const paramsCharts = new URLSearchParams(paramsKpi);
-        if (filtresAppliques.category) paramsCharts.set('category', filtresAppliques.category);
-
-        const qsKpi = paramsKpi.toString() ? `?${paramsKpi.toString()}` : '';
-        const qsCharts = paramsCharts.toString() ? `?${paramsCharts.toString()}` : '';
+        const qs = params.toString() ? `?${params.toString()}` : '';
 
         // On appelle d'abord les KPI, puis les graphiques
-        const repKpi = await requeteApi(`/analytics/kpi${qsKpi}`);
-        const repCharts = await requeteApi(`/analytics/charts${qsCharts}`);
+        const repKpi = await requeteApi(`/analytics/kpi${qs}`);
+        const repCharts = await requeteApi(`/analytics/charts${qs}`);
 
         setKpi(repKpi);
         setGraphiques(repCharts?.data || []);
@@ -107,18 +107,21 @@ function App() {
     }
 
     chargerAnalytics();
-  }, [utilisateur, filtresAppliques, seDeconnecter]);
+  }, [utilisateur, ongletVisible, filtresAppliques, seDeconnecter]);
 
   const appliquerFiltres = (e) => {
     e.preventDefault();
-    setFiltresAppliques({ startDate, endDate, category });
+    if (startDate && endDate && startDate > endDate) {
+      setErreurAnalytics('La date de début doit être avant la date de fin.');
+      return;
+    }
+    setFiltresAppliques({ startDate, endDate });
   };
 
   const reinitialiserFiltres = () => {
     setStartDate('');
     setEndDate('');
-    setCategory('');
-    setFiltresAppliques({ startDate: '', endDate: '', category: '' });
+    setFiltresAppliques({ startDate: '', endDate: '' });
   };
 
   // Pendant qu'on verifie le jeton au demarrage, on affiche un court message d'attente
@@ -142,12 +145,6 @@ function App() {
         }}
       />
     );
-  }
-
-  // Protection par role : un utilisateur normal (isAdmin = false) reste sur l'onglet utilisateur
-  let ongletVisible = ongletActif;
-  if (ongletActif === 'admin' && !utilisateur.isAdmin) {
-    ongletVisible = 'utilisateur';
   }
 
   return (
@@ -197,7 +194,7 @@ function App() {
               </span>
             </div>
 
-            {/* Formulaire des filtres (plage de dates + categorie de graphique) */}
+            {/* Formulaire des filtres (plage de dates) */}
             <form className="filtres-bar" onSubmit={appliquerFiltres}>
               <div className="filtre-champ">
                 <label htmlFor="startDate">Date début</label>
@@ -216,20 +213,6 @@ function App() {
                   value={endDate}
                   onChange={(e) => setEndDate(e.target.value)}
                 />
-              </div>
-              <div className="filtre-champ">
-                <label htmlFor="category">Catégorie</label>
-                <select
-                  id="category"
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value)}
-                >
-                  <option value="">Toutes les catégories</option>
-                  <option value="top_arrondissements">Top arrondissements (Q1)</option>
-                  <option value="utilisation_par_heure">Utilisation par heure (Q2)</option>
-                  <option value="top_destinations">Top destinations (Q3)</option>
-                  <option value="utilisation_par_mois">Utilisation par mois (Q4)</option>
-                </select>
               </div>
               <div className="filtres-actions">
                 <button type="submit" className="btn-filtre">
