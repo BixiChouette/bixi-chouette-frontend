@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import GraphiqueChart from './GraphiqueChart';
 import { requeteApi } from '../services/api';
+import { requeteApiPipeline } from '../services/etl';
 
 // Tableau de bord administrateur connecte aux routes /admin
 export default function AdminDashboard() {
