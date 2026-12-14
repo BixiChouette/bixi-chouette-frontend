@@ -54,7 +54,8 @@ export default function AdminDashboard() {
     const debut = Date.now();
 
     try {
-      const rep = await requeteApi('/admin/pipeline/run', { method: 'POST' });
+      // const rep = await requeteApi('/admin/pipeline/run', { method: 'POST' });
+      const rep = await requeteApiPipeline({ method: 'POST' });
       const dureeMs = rep?.durationMs ?? Date.now() - debut;
       setRetourPipeline({
         succes: true,
