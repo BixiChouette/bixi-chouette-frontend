@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import GraphiqueChart from './GraphiqueChart';
 import { requeteApi } from '../services/api';
+import { requeteApiPipeline } from '../services/etl';
 
 // Tableau de bord administrateur connecte aux routes /admin
 export default function AdminDashboard() {
@@ -54,7 +55,8 @@ export default function AdminDashboard() {
     const debut = Date.now();
 
     try {
-      const rep = await requeteApi('/admin/pipeline/run', { method: 'POST' });
+      // const rep = await requeteApi('/admin/pipeline/run', { method: 'POST' });
+      const rep = await requeteApiPipeline({ method: 'POST' });
       const dureeMs = rep?.durationMs ?? Date.now() - debut;
       setRetourPipeline({
         succes: true,
