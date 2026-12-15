@@ -175,8 +175,7 @@ button {
   color: #475569;
 }
 
-.filtre-champ input,
-.filtre-champ select {
+.filtre-champ input {
   padding: 0.5rem 0.7rem;
   border: 1px solid #cbd5e1;
   border-radius: 6px;
@@ -233,6 +232,12 @@ button {
 
 .table-card {
   margin-top: 1.5rem;
+}
+
+.table-card .filtres-bar {
+  background-color: #f8fafc;
+  border: 1px solid #e2e8f0;
+  box-shadow: none;
 }
 
 .table-header {
@@ -351,6 +356,12 @@ button {
   border-top: 1px solid #e2e8f0;
   padding-top: 1.5rem;
   margin-top: 1.5rem;
+}
+
+.admin-logs ul {
+  padding-left: 1.25rem;
+  font-size: 0.9rem;
+  color: #991b1b;
 }
 
 .btn-primary {

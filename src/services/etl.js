@@ -1,5 +1,7 @@
-export const URL_API_ETL = import.meta.env.VITE_API_URL_ETL || 'http://localhost:3000/api/v1';
-
+export const URL_API_ETL =
+  import.meta.env.VITE_API_URL_ETL ||
+  import.meta.env.VITE_API_URL ||
+  'http://localhost:3000/api/v1';
 
 export async function requeteApiPipeline(options = {}) {
   const token = localStorage.getItem('token');
@@ -24,9 +26,11 @@ export async function requeteApiPipeline(options = {}) {
     donnees = await reponse.json();
   }
 
-  if (reponse.status === 401 && chemin !== '/auth/login') {
+  if (reponse.status === 401) {
     localStorage.removeItem('token');
-    throw new Error('Votre session a expiré. Veuillez vous reconnecter.');
+    const erreur = new Error('Votre session a expiré. Veuillez vous reconnecter.');
+    erreur.status = 401;
+    throw erreur;
   }
 
   if (!reponse.ok) {

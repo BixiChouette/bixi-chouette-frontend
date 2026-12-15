@@ -35,7 +35,9 @@ export async function requeteApi(chemin, options = {}) {
   // (Sauf pour /auth/login ou 401 veut juste dire mauvais mot de passe)
   if (reponse.status === 401 && chemin !== '/auth/login') {
     localStorage.removeItem('token');
-    throw new Error('Votre session a expiré. Veuillez vous reconnecter.');
+    const erreur = new Error('Votre session a expiré. Veuillez vous reconnecter.');
+    erreur.status = 401;
+    throw erreur;
   }
 
   // Si le serveur renvoie une erreur (400, 403, 404, 500...), on prepare un message lisible

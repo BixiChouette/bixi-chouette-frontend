@@ -21,6 +21,10 @@ function LogIn({ onConnexionReussie }) {
         body: JSON.stringify({ email, password }),
       });
 
+      if (!resultat?.access_token) {
+        throw new Error('Jeton de connexion manquant dans la réponse du serveur.');
+      }
+
       // On garde le jeton dans le navigateur pour les prochaines requetes
       localStorage.setItem('token', resultat.access_token);
 
