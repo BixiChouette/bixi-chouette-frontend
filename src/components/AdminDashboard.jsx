@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import GraphiqueChart from './GraphiqueChart';
 import { requeteApi } from '../services/api';
+import { requeteApiPipeline } from '../services/etl';
 
 function lireMessageAdmin(err) {
   if (err.status === 404) {
@@ -97,7 +98,7 @@ export default function AdminDashboard({ onSessionExpiree }) {
     const debut = Date.now();
 
     try {
-      const rep = await requeteApi('/admin/pipeline/run', { method: 'POST' });
+      const rep = await requeteApiPipeline({ method: 'POST' });
       const finalRun =
         rep?._id && rep?.status === 'running'
           ? await attendreFinPipeline(rep._id)
@@ -120,7 +121,9 @@ export default function AdminDashboard({ onSessionExpiree }) {
             : '';
         setRetourPipeline({
           succes: true,
-          message: `Pipeline ETL exécuté avec succès${details}.`,
+          message: details
+            ? `Pipeline ETL exécuté avec succès${details}.`
+            : finalRun?.message || 'Pipeline ETL exécuté avec succès.',
           dureeMs,
         });
       }
