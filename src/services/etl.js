@@ -1,7 +1,7 @@
-export const URL_API_ETL =
-  import.meta.env.VITE_API_URL_ETL ||
-  import.meta.env.VITE_API_URL ||
-  'http://localhost:3000/api/v1';
+export const URL_API_ETL = 
+  import.meta.env.NODE_ENV === 'production' ? 
+    import.meta.env.VITE_API_URL_ETL : 
+    import.meta.env.VITE_API_URL || 'http://localhost:3000/api/v1';
 
 export async function requeteApiPipeline(options = {}) {
   const token = localStorage.getItem('token');
